@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>הבית החכם של יובל | חיפה</title>
+<style>
+  :root{
+    --bg:#0d0f12; --card:#15181c; --card2:#1b1f24; --border:#262b31;
+    --text:#f3f4f5; --muted:#9aa3ad; --accent:#3b82f6;
+    --green:#22c55e; --green-bg:#122017; --yellow:#eab308; --yellow-bg:#201c10;
+    --red:#ef4444; --red-bg:#201313;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",Arial,sans-serif;padding-bottom:40px}
+  .header{background:#000;padding:18px 16px;border-bottom:1px solid var(--border)}
+  .header h1{margin:0;font-size:20px;display:flex;align-items:center;gap:8px}
+  .header p{margin:6px 0 0;color:var(--muted);font-size:13px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 12px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 8px;text-align:center}
+  .stat .num{font-size:22px;font-weight:700}
+  .stat .label{font-size:12px;color:var(--muted);margin-top:4px}
+  .stat.offline .num{color:var(--red)}
+  .devices-title{font-size:16px;font-weight:700;margin:18px 12px 10px}
+  .device{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin:0 12px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .device .name{font-weight:600;font-size:15px}
+  .device .meta{color:var(--muted);font-size:12px;margin-top:4px}
+  .pill{font-size:12px;padding:3px 10px;border-radius:999px;display:inline-block;margin-bottom:6px}
+  .pill.on{background:var(--green-bg);color:var(--green)}
+  .pill.off{background:var(--yellow-bg);color:var(--yellow)}
+  .pill.offline{background:var(--red-bg);color:var(--red)}
+  .switch{position:relative;width:46px;height:26px;flex:0 0 auto}
+  .switch input{display:none}
+  .slider{position:absolute;inset:0;background:#3a3f45;border-radius:999px;cursor:pointer;transition:.2s}
+  .slider:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  input:checked + .slider{background:var(--green)}
+  input:checked + .slider:before{transform:translateX(-20px)}
+  .add-box{background:var(--card2);border:1px dashed var(--border);border-radius:14px;padding:14px;margin:18px 12px}
+  .add-box h3{margin:0 0 10px;font-size:15px}
+  input{width:100%;padding:10px;margin-bottom:8px;background:#0d0f12;border:1px solid var(--border);color:var(--text);border-radius:10px;font-size:14px}
+  button.primary{width:100%;padding:12px;background:var(--text);color:#000;border:none;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer}
+  .note{font-size:12px;color:var(--muted);margin:14px 16px;line-height:1.7}
+  .status-top{font-size:12px;color:var(--muted);text-align:center;margin-top:4px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🏠 הבית החכם של יובל | חיפה</h1>
+  <p>אתר עצמאי משלי - מחובר ישירות למכשירים דרך Tuya Cloud</p>
+  <div class="status-top" id="connStatus">בודק חיבור לשרת...</div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="num" id="numOnline">0</div><div class="label">מחוברים</div></div>
+  <div class="stat"><div class="num" id="numOffline">0</div><div class="label">Offline</div></div>
+  <div class="stat"><div class="num" id="numTotal">0</div><div class="label">סה"כ מכשירים</div></div>
+</div>
+
+<div class="devices-title">המכשירים שלי</div>
+<div id="deviceList"></div>
+
+<div class="add-box">
+  <h3>🔄 טעינה אוטומטית</h3>
+  <button class="primary" onclick="loadAllDevices()">טען את כל המכשירים מהבית אוטומטית</button>
+</div>
+
+<div class="add-box">
+  <h3>➕ הוספת מכשיר ידנית</h3>
+  <input id="newName" placeholder="שם המכשיר - למשל תריס מרפסת">
+  <input id="newId" placeholder="Device ID מ-Tuya IoT Platform">
+  <button class="primary" onclick="addDevice()">הוסף מכשיר</button>
+</div>
+
+<div class="note">
+  זהו אתר אמיתי ועצמאי משלך - רץ על השרת שלך ב-Render, לא קשור ל-Claude או לאף שירות AI.
+  הוא מדבר ישירות עם Tuya Cloud ושולח פקודות אמיתיות למכשירים.
+</div>
+
+<script>
+let devices = JSON.parse(localStorage.getItem('devices')||'[]');
+
+async function apiFetch(path, opts={}){
+  opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
+  const res = await fetch(path, opts);
+  if(!res.ok) throw new Error('bad response '+res.status);
+  return res.json();
+}
+function addDevice(){
+  const name = document.getElementById('newName').value.trim();
+  const id = document.getElementById('newId').value.trim();
+  if(!name || !id) return;
+  devices.push({name, id});
+  localStorage.setItem('devices', JSON.stringify(devices));
+  document.getElementById('newName').value='';
+  document.getElementById('newId').value='';
+  refresh();
+}
+async function refresh(){
+  const list = document.getElementById('deviceList');
+  document.getElementById('connStatus').textContent = 'מתחבר לשרת...';
+  let statuses = {};
+  try{
+    const data = await apiFetch('/api/devices', {method:'POST', body: JSON.stringify({ids: devices.map(d=>d.id)})});
+    statuses = data.devices || {};
+    document.getElementById('connStatus').textContent = 'מחובר ✅ ' + new Date().toLocaleTimeString('he-IL');
+  }catch(e){
+    document.getElementById('connStatus').textContent = 'שגיאת חיבור לשרת ❌';
+  }
+  let online=0, offline=0;
+  list.innerHTML = '';
+  devices.forEach(d=>{
+    const st = statuses[d.id];
+    const isOnline = st ? st.online : false;
+    const isOn = st ? st.value : false;
+    if(isOnline) online++; else offline++;
+    const div = document.createElement('div');
+    div.className='device';
+    div.innerHTML = `
+      <div>
+        <div class="pill ${isOnline ? (isOn?'on':'off') : 'offline'}">${isOnline ? (isOn?'מחובר':'כבוי') : 'Offline'}</div>
+        <div class="name">${d.name}</div>
+        <div class="meta">${d.id}</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" ${isOn?'checked':''} ${!isOnline?'disabled':''} onchange="toggleDevice('${d.id}', this.checked)">
+        <span class="slider"></span>
+      </label>`;
+    list.appendChild(div);
+  });
+  document.getElementById('numOnline').textContent = online;
+  document.getElementById('numOffline').textContent = offline;
+  document.getElementById('numTotal').textContent = devices.length;
+}
+async function loadAllDevices(){
+  try{
+    const data = await apiFetch('/api/home-devices', {method:'GET'});
+    if(data.error){ alert('שגיאה: ' + JSON.stringify(data.error)); return; }
+    devices = (data.devices || []).map(d => ({name: d.name, id: d.id}));
+    localStorage.setItem('devices', JSON.stringify(devices));
+    refresh();
+    alert('נטענו ' + devices.length + ' מכשירים');
+  }catch(e){ alert('שגיאה בטעינה אוטומטית'); }
+}
+async function toggleDevice(id, value){
+  try{
+    await apiFetch('/api/devices/'+id+'/switch', {method:'POST', body: JSON.stringify({value})});
+  }catch(e){ alert('שליחת הפקודה נכשלה'); }
+  setTimeout(refresh, 800);
+}
+refresh();
+setInterval(refresh, 15000);
+</script>
+
+</body>
+</html>
